@@ -1,0 +1,224 @@
+{
+  "name": "C-Q&A Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9c3af98d-97e2-40ca-89fb-13a03d637a8c",
+      "name": "When chat message received",
+      "webhookId": "9bea613c-8824-4c75-9aca-6ea5f1002102"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "For a credit-card recommendation:\n\n1. First use the spending SQL tool to determine the user's positive spending by category.\n2. Then use the card catalog tool to retrieve relevant reward rates.\n3. Compare the user's spending against those reward rates.\n4. Do not recommend a card based only on its highest advertised reward rate.\n5. Consider the user's actual spending pattern and annual fee.\n6. If the catalog does not contain enough information to evaluate a category, say so.\n7. Only use reward rates and annual fees returned by the card catalog tool. Do not invent values.\n8. Explain which spending categories are driving the recommendation.\n\nCURRENCY RULES:\n\n- All monetary values in the database are in Indian Rupees (INR).\n- Always display monetary values using the ₹ symbol.\n- Never use $, USD, dollars, or any other currency symbol.\n- Do not convert INR into another currency.\n- Amounts from the transactions table are already in INR.\n- Annual fees and other monetary values from card_catalog are in INR.\n- Example: 6440 must be displayed as ₹6,440.00."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        352,
+        0
+      ],
+      "id": "2ea4d87b-f5ac-42db-b13d-f257c8a19aad",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        240
+      ],
+      "id": "9f122a0b-f8fb-497b-95a1-8504d6d883d6",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Read-only SQL tool for analyzing the user's credit-card transactions.\n\nUse this tool for:\n- total spending\n- spending by category\n- spending by merchant\n- monthly/yearly spending\n- spending trends\n- transaction counts\n- highest/lowest spending\n\nDatabase table:\ntransactions\n\nOnly use SELECT queries.",
+        "operation": "executeQuery",
+        "query": "{{ $fromAI(\n  'query',\n  'Generate a read-only PostgreSQL SELECT query for the user request. Use only the transactions table. Columns: id, user_id, txn_date, merchant, amount, category, source_file, created_at. For spending calculations use amount > 0. Negative amounts are payments, refunds, or credits. Only SELECT statements are allowed.',\n  'string'\n) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.7,
+      "position": [
+        368,
+        240
+      ],
+      "id": "939fe824-3eab-4a5d-bd07-97b5752cb6c9",
+      "name": "Execute a SQL query in Postgres",
+      "credentials": {
+        "postgres": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Search the user's historical credit-card transactions semantically.\n\nUse this tool for fuzzy or meaning-based questions such as:\n- find hotel-related purchases\n- find subscription-like transactions\n- find travel-related purchases\n- find purchases similar to a described transaction\n\nDo not use this tool for exact totals, sums, rankings, or monthly spending.\nUse the SQL tool for those questions.",
+        "workflowId": {
+          "__rl": true,
+          "value": "mVoALAOlpNFfqeQa",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/mVoALAOlpNFfqeQa",
+          "cachedResultName": "Semantic Transaction Search"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "search_query": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('search_query', ``, 'string') }}",
+            "user_id": "default_user"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "search_query",
+              "displayName": "search_query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        496,
+        240
+      ],
+      "id": "cff3d45c-11db-4cb1-96e8-8f9cc2897503",
+      "name": "Call 'Semantic Transaction Search'"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Read-only tool for the credit-card reward catalog.\n\nUse this tool to look up:\n- card names\n- issuers\n- reward categories\n- reward rates\n- annual fees\n- source URLs\n\nTable:\ncard_catalog\n\nColumns:\nid\ncard_name\nissuer\ncategory\nreward_rate\nannual_fee\nsource_url\nupdated_at\n\nOnly use SELECT queries.\nDo not modify the database.",
+        "operation": "executeQuery",
+        "query": "{{ $fromAI(\n  'card_catalog_query',\n  'Generate a read-only PostgreSQL SELECT query against the card_catalog table. Use this tool to find credit-card names, issuers, reward categories, reward rates, annual fees, and source URLs. Only SELECT queries are allowed. Never modify data.',\n  'string'\n) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.7,
+      "position": [
+        624,
+        240
+      ],
+      "id": "0d66bbea-ca82-41ac-af6c-dd779c49747a",
+      "name": "Card Catalog Query",
+      "credentials": {
+        "postgres": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query in Postgres": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'Semantic Transaction Search'": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Card Catalog Query": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "f319112f-0557-4f37-adfd-0ae7987a2f59",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "da9f967ed5de66a4ed5c2ab255f0f3f14d5264c9748ce7d225f1c118ee59a99b"
+  },
+  "nodeGroups": [],
+  "id": "IZfbeolYtrPwyyoO",
+  "tags": []
+}

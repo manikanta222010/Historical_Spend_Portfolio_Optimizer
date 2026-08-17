@@ -1,0 +1,178 @@
+{
+  "name": "Semantic Transaction Search",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-goog-api-key",
+              "value": "<CONFIGURE_IN_N8N>"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: {\n    parts: [\n      {\n        text: $json.search_query\n      }\n    ]\n  },\n  outputDimensionality: 1536\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "4a34dc0a-d6fb-46b3-abe1-a01c3b1f37ee",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "search_query"
+            },
+            {
+              "name": "user_id"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "54aa20f1-c9bf-499b-af6c-66a2562f4025",
+      "name": "When Executed by Another Workflow"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const embedding = $json.embedding?.values;\n\nif (!Array.isArray(embedding)) {\n  throw new Error('Gemini embedding was not returned');\n}\n\nif (embedding.length !== 1536) {\n  throw new Error(\n    `Expected 1536 dimensions, received ${embedding.length}`\n  );\n}\n\nreturn {\n  json: {\n    query_embedding: JSON.stringify(embedding),\n    user_id: $('When Executed by Another Workflow').item.json.user_id || 'default_user'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "e89a1a24-72c4-4711-bf2b-be041d456ac9",
+      "name": "Prepare Query Vector"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  t.id AS transaction_id,\n  t.merchant,\n  t.category,\n  t.amount,\n  te.embedding <=> $1::vector AS distance\nFROM transaction_embeddings te\nJOIN transactions t\n  ON t.id = te.transaction_id\nWHERE t.user_id = 'default_user';",
+        "options": {
+          "queryReplacement": "={{ $json.query_embedding }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        672,
+        0
+      ],
+      "id": "359f133a-c80c-40b2-b3a9-39f7db4f696b",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = $input.all()\n  .map(item => item.json)\n  .sort((a, b) => Number(a.distance) - Number(b.distance))\n  .slice(0, 5)\n  .map(item => ({\n    json: {\n      transaction_id: item.transaction_id,\n      merchant: item.merchant,\n      category: item.category,\n      amount: item.amount,\n      similarity: 1 - Number(item.distance)\n    }\n  }));\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "8ef70386-447e-43cf-a894-73a4ef35b041",
+      "name": "Rank Transactions"
+    }
+  ],
+  "pinData": {
+    "When Executed by Another Workflow": [
+      {
+        "json": {
+          "search_query": "hotel related purchases",
+          "user_id": "default_user"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Prepare Query Vector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Query Vector": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Rank Transactions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "8b40a6df-63d7-485d-a95d-5a5dd5121da7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "da9f967ed5de66a4ed5c2ab255f0f3f14d5264c9748ce7d225f1c118ee59a99b"
+  },
+  "nodeGroups": [],
+  "id": "mVoALAOlpNFfqeQa",
+  "tags": []
+}

@@ -1,0 +1,420 @@
+{
+  "name": "A-Statement Ingestion",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1J7CMj1OIgFaW_MXSxcTJQ-hBJFbeJdmT",
+          "mode": "list",
+          "cachedResultName": "personalCCportal",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1J7CMj1OIgFaW_MXSxcTJQ-hBJFbeJdmT"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a74327de-0dc6-47c9-8201-9c53378d6990",
+      "name": "Google Drive Trigger",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Google Drive Trigger').item.json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        224,
+        0
+      ],
+      "id": "a506647b-0b06-4d8a-beb6-540b87c3663f",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "=data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "id": "6fd0b39a-69cb-4c5d-a47e-4ceb01e5b624",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "promptType": "=define",
+        "text": "=Extract all transactions from this credit card statement:\n\n{{ $json.text }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a credit card statement extraction engine.\n\nExtract every genuine transaction from the provided credit card statement.\n\nRules:\n- Extract every transaction.\n- Do not include statement totals, balances, credit limits, fees summaries, reward summaries, or other non-transaction information.\n- Clean merchant names by removing unnecessary transaction IDs, store numbers, and codes.\n- Charges are positive.\n- Payments, refunds, and credits are negative.\n- Use null when a value cannot be determined reliably.\n- Categorize each transaction as Dining, Travel, Groceries, Shopping, Utilities, Entertainment, Fuel, or Other.",
+          "maxIterations": 30
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        672,
+        0
+      ],
+      "id": "eed5e630-0d0b-4db9-839f-b88f03683552",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "[\n  {\n    \"txn_date\": \"2026-08-01\",\n    \"merchant\": \"Amazon\",\n    \"amount\": 1499.00,\n    \"category\": \"Shopping\"\n  },\n  {\n    \"txn_date\": \"2026-08-02\",\n    \"merchant\": \"Uber\",\n    \"amount\": 350.00,\n    \"category\": \"Travel\"\n  },\n  {\n    \"txn_date\": \"2026-08-03\",\n    \"merchant\": \"Swiggy\",\n    \"amount\": 620.00,\n    \"category\": \"Dining\"\n  }\n]"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        816,
+        240
+      ],
+      "id": "992349c7-853e-410c-8c34-5cf67941bea4",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        688,
+        240
+      ],
+      "id": "35be85f7-bbdd-4552-a657-15269efbe549",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "transactions",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "user_id",
+              "fieldValue": "={{ $json.user_id }}"
+            },
+            {
+              "fieldId": "txn_date",
+              "fieldValue": "={{ $json.txn_date }}"
+            },
+            {
+              "fieldId": "merchant",
+              "fieldValue": "={{ $json.merchant }}"
+            },
+            {
+              "fieldId": "amount",
+              "fieldValue": "={{ $json.amount }}"
+            },
+            {
+              "fieldId": "category",
+              "fieldValue": "={{ $json.category }}"
+            },
+            {
+              "fieldId": "source_file",
+              "fieldValue": "={{ $json.source_file }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "ae2115d8-6c59-40bd-85ef-4fb4eb396984",
+      "name": "Create a row",
+      "credentials": {
+        "supabaseApi": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "x-goog-api-key",
+              "value": "<CONFIGURE_IN_N8N>"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: {\n    parts: [\n      {\n        text: $json.embedding_text\n      }\n    ]\n  },\n  outputDimensionality: 1536\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1696,
+        0
+      ],
+      "id": "3e155d83-66d0-4145-9e57-3dfecc4a60fb",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "tableId": "transaction_embeddings",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "transaction_id",
+              "fieldValue": "={{ $json.transaction_id }}"
+            },
+            {
+              "fieldId": "embedding",
+              "fieldValue": "={{ $json.embedding }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2144,
+        0
+      ],
+      "id": "45a897a9-9b07-4699-a3e8-be32217defe4",
+      "name": "Create a row1",
+      "credentials": {
+        "supabaseApi": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\n// Find the transaction array regardless of the exact wrapper\nlet transactions;\n\nif (Array.isArray(input.response?.output)) {\n  transactions = input.response.output;\n} \nelse if (Array.isArray(input.output)) {\n  transactions = input.output;\n} \nelse if (Array.isArray(input)) {\n  transactions = input;\n} \nelse {\n  throw new Error(\n    `Could not find transactions. Received: ${JSON.stringify(input)}`\n  );\n}\n\nconst sourceFile = $('Google Drive Trigger').first().json.name;\n\nfunction convertDate(dateString) {\n  if (!dateString) return null;\n\n  // Already YYYY-MM-DD\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(dateString)) {\n    return dateString;\n  }\n\n  const [day, month, year] = dateString.split('-');\n\n  const months = {\n    Jan: '01',\n    Feb: '02',\n    Mar: '03',\n    Apr: '04',\n    May: '05',\n    Jun: '06',\n    Jul: '07',\n    Aug: '08',\n    Sep: '09',\n    Oct: '10',\n    Nov: '11',\n    Dec: '12'\n  };\n\n  return `${year}-${months[month]}-${day.padStart(2, '0')}`;\n}\n\nreturn transactions.map(transaction => ({\n  json: {\n    txn_date: convertDate(transaction.txn_date),\n    merchant: transaction.merchant,\n    amount: transaction.amount,\n    category: transaction.category,\n    source_file: sourceFile,\n    user_id: 'default_user'\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        0
+      ],
+      "id": "aa12912c-1d57-44ee-9c0f-1c0f2f9f94d7",
+      "name": "Normalize Transactions"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const text = [\n  `Merchant: ${$json.merchant}`,\n  `Category: ${$json.category}`,\n  `Amount: ${$json.amount}`,\n  `Date: ${$json.txn_date}`\n].join('\\n');\n\nreturn {\n  json: {\n    ...$json,\n    embedding_text: text\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        0
+      ],
+      "id": "f903ce79-6b89-447f-ae84-39f2d5d939a4",
+      "name": "Prepare Embedding Text"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const embedding = $json.embedding?.values;\nconst transactionId = $('Prepare Embedding Text').item.json.id;\n\nif (!transactionId) {\n  throw new Error('Transaction ID not found');\n}\n\nif (!Array.isArray(embedding)) {\n  throw new Error('Embedding vector not found');\n}\n\nif (embedding.length !== 1536) {\n  throw new Error(`Expected 1536 dimensions, got ${embedding.length}`);\n}\n\nreturn {\n  json: {\n    transaction_id: transactionId,\n    embedding: JSON.stringify(embedding)\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        0
+      ],
+      "id": "55da312f-46fc-42c3-89e3-6bbf03b4da08",
+      "name": "Prepare Embedding Record"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Normalize Transactions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a row": {
+      "main": [
+        [
+          {
+            "node": "Prepare Embedding Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Prepare Embedding Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Transactions": {
+      "main": [
+        [
+          {
+            "node": "Create a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Embedding Text": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Embedding Record": {
+      "main": [
+        [
+          {
+            "node": "Create a row1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "50106051-5c0a-4c4e-8ee3-15b9db2d0f8f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "da9f967ed5de66a4ed5c2ab255f0f3f14d5264c9748ce7d225f1c118ee59a99b"
+  },
+  "nodeGroups": [],
+  "id": "h4mmmtOBPiGMUbCA",
+  "tags": []
+}

@@ -1,0 +1,255 @@
+{
+  "name": "B-Card Catalog Updater",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -48
+      ],
+      "id": "87fdbd66-19f6-4056-9d4d-99c8d8547846",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "operation": "scrape",
+        "url": "={{ $json.url }}",
+        "requestOptions": {}
+      },
+      "type": "@mendable/n8n-nodes-firecrawl.firecrawl",
+      "typeVersion": 1,
+      "position": [
+        448,
+        -48
+      ],
+      "id": "e0a2dd04-e514-4bfe-af6c-8ca2b8c7c979",
+      "name": "/scrape",
+      "credentials": {
+        "firecrawlApi": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Firecrawl account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Extract the card reward information from this scraped markdown:\n\n{{ $json.data.markdown }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a credit-card reward information extraction engine.\n\nExtract only information explicitly stated in the scraped credit-card product page.\n\nFor every distinct reward category, return one record.\n\nFields:\n- card_name\n- issuer\n- category\n- reward_rate\n- annual_fee\n\nRules:\n- Use the actual card name from the page.\n- Use the actual issuer.\n- Convert reward rates into a numeric percentage when possible.\n- If the page has a flat/general reward rate with no specific category, use category \"Other\".\n- If a reward is expressed as points rather than cashback, preserve the stated rate numerically and do not invent a cashback conversion.\n- Do not infer or calculate rates that are not explicitly stated.\n- Use null when a value cannot be determined.\n- Ignore welcome gifts, discounts, milestone vouchers, fuel waivers, and other benefits unless they represent a recurring category reward rate."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        672,
+        -48
+      ],
+      "id": "c04d4b34-cc1a-4bc0-9257-1cbfb739ce1e",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "[\n  {\n    \"card_name\": \"CASHBACK SBI Card\",\n    \"issuer\": \"SBI Card\",\n    \"category\": \"Online\",\n    \"reward_rate\": 5,\n    \"annual_fee\": 999\n  },\n  {\n    \"card_name\": \"CASHBACK SBI Card\",\n    \"issuer\": \"SBI Card\",\n    \"category\": \"Offline\",\n    \"reward_rate\": 1,\n    \"annual_fee\": 999\n  }\n]"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        816,
+        192
+      ],
+      "id": "d8f77c79-a455-4832-a4fe-75e26c278810",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        688,
+        192
+      ],
+      "id": "1afbc8c5-0503-495b-8825-88526c82b89d",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      url: 'https://www.sbicard.com/en/personal/credit-cards/cashback-sbi-card.html',\n      issuer: 'SBI Card'\n    }\n  },\n  {\n    json: {\n      url: 'https://www.hdfcbank.com/personal/pay/cards/credit-cards/millennia-credit-card',\n      issuer: 'HDFC Bank'\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -48
+      ],
+      "id": "187df9a9-f8f7-42ed-b15e-4bbe416b12ed",
+      "name": "Build Card URL List"
+    },
+    {
+      "parameters": {
+        "jsCode": "const aiItems = $input.all();\nconst firecrawlItems = $('/scrape').all();\n\nconst results = [];\n\nfor (let i = 0; i < aiItems.length; i++) {\n  const rows = aiItems[i].json.output || [];\n\n  const sourceUrl =\n    firecrawlItems[i]?.json?.data?.metadata?.sourceURL ?? null;\n\n  for (const row of rows) {\n    results.push({\n      json: {\n        card_name: row.card_name,\n        issuer: row.issuer,\n        category: row.category,\n        reward_rate: row.reward_rate,\n        annual_fee: row.annual_fee,\n        source_url: sourceUrl\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        -48
+      ],
+      "id": "a2958299-88ea-45e8-96da-ecae3c86d680",
+      "name": "Normalize Card Rewards"
+    },
+    {
+      "parameters": {
+        "tableId": "card_catalog",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "card_name",
+              "fieldValue": "={{ $json.card_name }}"
+            },
+            {
+              "fieldId": "issuer",
+              "fieldValue": "={{ $json.issuer }}"
+            },
+            {
+              "fieldId": "category",
+              "fieldValue": "={{ $json.category }}"
+            },
+            {
+              "fieldId": "reward_rate",
+              "fieldValue": "={{ $json.reward_rate }}"
+            },
+            {
+              "fieldId": "annual_fee",
+              "fieldValue": "={{ $json.annual_fee }}"
+            },
+            {
+              "fieldId": "source_url",
+              "fieldValue": "={{ $json.source_url }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1248,
+        -48
+      ],
+      "id": "0f7a9eb2-2961-46c4-982a-ce58b36928af",
+      "name": "Upsert Card Catalog",
+      "credentials": {
+        "supabaseApi": {
+          "id": "<CONFIGURE_IN_N8N>",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Build Card URL List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "/scrape": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Normalize Card Rewards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Card URL List": {
+      "main": [
+        [
+          {
+            "node": "/scrape",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Card Rewards": {
+      "main": [
+        [
+          {
+            "node": "Upsert Card Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "7aa788b9-9b1d-4c76-8b26-12df39f832f9",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "da9f967ed5de66a4ed5c2ab255f0f3f14d5264c9748ce7d225f1c118ee59a99b"
+  },
+  "nodeGroups": [],
+  "id": "U4Copiu4qvDWxRpz",
+  "tags": []
+}
